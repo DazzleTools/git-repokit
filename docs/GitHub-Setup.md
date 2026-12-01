@@ -71,4 +71,15 @@ GitHub has no API for some settings, and some steps need you. The create prints 
 repokit publish . --publish-to github --no-push --github-setup labels,issues,pin
 ```
 
-`adopt` always creates a new repository; only `publish` updates an existing one.
+`adopt` always creates a new repository; only `publish` updates an existing one. On an existing repository, `--description` and `--homepage` change its About; without them it is left as it is.
+
+## What the repository says about the project
+
+`publish` and `adopt` read the published project's own `.repokit.json`, wherever you run them from:
+
+- **Description:** `--description`, else the record's. The placeholder a create writes when none was given ("A new project repository") is never sent; the About stays empty instead.
+- **Name:** `--repo-name`, else the record's `project_name`, else the folder name.
+- **Topics:** `--topics`, else the record's (a create records its `--topics`).
+- **Homepage:** `--homepage`, else the PyPI page (`https://pypi.org/project/<name>/`) for a project made with the `python/pypi` preset, else none. `create --github` follows the same rule.
+
+pyproject's `keywords` are filled from `create --topics` when the project is made; `publish` does not edit pyproject.

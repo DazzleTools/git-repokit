@@ -37,12 +37,14 @@ def test_every_id_renders_with_holder_and_year_and_no_token_left():
     assert "Copyright (c) 2031 Ada Example" in mit
 
 
-def test_the_or_later_variants_share_the_base_body():
-    base = licenses.render("gpl-3.0", "A", 2031)
-    later = licenses.render("gpl-3.0-or-later", "A", 2031)
-    assert later.endswith(base)
-    assert "SPDX-License-Identifier: GPL-3.0-or-later" in later
-    assert "Copyright (c) 2031 A" in later
+def test_the_or_later_variants_are_the_base_text_verbatim():
+    """0.10.5: nothing in front of the license text, so GitHub's detection
+    names it (a notice line made it NOASSERTION); the "or later" lives in
+    the README and the SPDX id."""
+    for later, base in (("gpl-3.0-or-later", "gpl-3.0"), ("lgpl-3.0-or-later", "lgpl-3.0"),
+                        ("agpl-3.0-or-later", "agpl-3.0")):
+        assert licenses.render(later, "A", 2031) == licenses.render(base, "A", 2031)
+    assert licenses.spdx("gpl-3.0-or-later") == "GPL-3.0-or-later"
 
 
 def test_the_catalogue_is_the_github_and_gitlab_set():

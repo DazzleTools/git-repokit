@@ -35,6 +35,8 @@ class RemoteIntegration:
         self.repo_manager = repo_manager
         self.verbose = verbose
         self.logger = logging.getLogger("repokit.remote")
+        # Set when setup_remote_repository took the update path (0.10.5)
+        self.updated_existing_url: Optional[str] = None
 
         # Initialize authentication handler
         self.auth_handler = AuthenticationHandler(verbose=verbose)
@@ -50,6 +52,7 @@ class RemoteIntegration:
         private: bool = False,
         organization: Optional[str] = None,
         token_command: Optional[str] = None,
+        homepage: str = "",
     ) -> Tuple[bool, str]:
         """
         Create a new repository on GitHub.
@@ -90,6 +93,7 @@ class RemoteIntegration:
             "description": description,
             "private": private,
             "auto_init": False,  # Don't initialize with README
+            **({"homepage": homepage} if homepage else {}),
             "default_branch": default_branch,
         }
 
@@ -557,15 +561,19 @@ class RemoteIntegration:
             existing_url = (self.repo_manager.run_git(["remote", "get-url", remote_name], check=False) or "").strip()
             if github_repo_of(existing_url):
                 self.logger.info(f"{existing_url} already exists: pushing and updating, nothing created")
+                self.updated_existing_url = existing_url
                 return self._finish(existing_url, remote_name, push_branches, include_branches,
                                     exclude_branches, after_create, after_push)
         repo_name = self.repo_manager.project_name
-        description = self.repo_manager.config.get("description", "")
+        # never the placeholder description; the homepage named, else the
+        # PyPI page for a preset that publishes there (0.10.5)
+        from .github_setup import repository_about
+        description, homepage = repository_about(self.repo_manager.config, repo_name)
 
         # Create the remote repository
         if service.lower() == "github":
             success, result = self.create_github_repository(
-                repo_name, description, private, organization, token_command
+                repo_name, description, private, organization, token_command, homepage
             )
         elif service.lower() == "gitlab":
             success, result = self.create_gitlab_repository(

@@ -46,10 +46,14 @@ class TestLicenseFlag(RepoKitTestCase):
         self.assertIn("All rights reserved", (project / "README.md").read_text(encoding="utf-8"))
 
     def test_an_or_later_variant_carries_its_notice(self):
+        """0.10.5: the LICENSE is the GPL text verbatim (first line the
+        license's own title), and the README carries the "or later"."""
         self.assert_repokit_success(["create", "demo", "--language", "generic", "--license", "gpl-3.0-or-later", "--no-push"])
         text = (Path(self.test_dir, "demo") / "LICENSE").read_text(encoding="utf-8")
-        self.assertIn("SPDX-License-Identifier: GPL-3.0-or-later", text)
-        self.assertIn("GNU GENERAL PUBLIC LICENSE", text)
+        self.assertTrue(text.lstrip().startswith("GNU GENERAL PUBLIC LICENSE"), text[:120])
+        self.assertNotIn("SPDX-License-Identifier", text)
+        readme = (Path(self.test_dir, "demo") / "README.md").read_text(encoding="utf-8")
+        self.assertIn("GNU General Public License v3.0 or later (GPL-3.0-or-later)", readme)
 
     def test_file_form_copies_the_bytes(self):
         src = Path(self.test_dir, "custom.txt")

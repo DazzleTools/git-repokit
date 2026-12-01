@@ -16,6 +16,17 @@ from typing import Dict, Any, Optional, List, Union
 from .directory_profiles import DirectoryProfileManager
 
 
+# The placeholder descriptions a create writes when none was given (the
+# config default, and an older one). Never sent to GitHub as a description.
+DEFAULT_DESCRIPTIONS = ("A new project repository", "A new project")
+
+
+def real_description(text: Optional[str]) -> str:
+    """The description, or "" when it is empty or one of the placeholders."""
+    text = (text or "").strip()
+    return "" if text in DEFAULT_DESCRIPTIONS else text
+
+
 def read_project_record(repo_root: str) -> Dict[str, Any]:
     """A project's own .repokit.json, read from its root (not the current
     directory, which is what ConfigManager reads), or {} when absent or
@@ -65,7 +76,7 @@ class ConfigManager:
         # Default configuration
         self.default_config = {
             "name": "my-project",
-            "description": "A new project repository",
+            "description": DEFAULT_DESCRIPTIONS[0],
             "language": "generic",
             "default_branch": "main",
             # Base defaults match the default strategy; apply_branch_strategy

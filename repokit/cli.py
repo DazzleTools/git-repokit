@@ -980,7 +980,14 @@ Examples:
     
     publish_parser.add_argument(
         "--repo-name",
-        help="Name for the remote repository (default: directory name)"
+        help="Name for the remote repository (default: the project_name in the project's "
+             ".repokit.json, else the directory name)"
+    )
+
+    publish_parser.add_argument(
+        "--description", "-d",
+        help="The repository's description on GitHub (default: the one in the project's "
+             ".repokit.json). On a repository already on GitHub, sets it."
     )
     
     publish_parser.add_argument(
@@ -1637,9 +1644,72 @@ def _add_github_setup_args(parser) -> None:
     )
     parser.add_argument("--topics", metavar="TOPIC[,TOPIC...]", help="Repository topics for --github-setup topics")
     parser.add_argument(
+        "--homepage", metavar="URL",
+        help="The repository's homepage on GitHub. Default: the PyPI page for a preset that "
+             "publishes to PyPI (python/pypi), else none."
+    )
+    parser.add_argument(
         "--no-github-setup", action="store_true",
         help="Set nothing up on GitHub, whatever the config's `github_setup` says"
     )
+
+
+def _project_metadata(args, repo_root: str) -> Dict[str, Any]:
+    """What a publish says about the published project (0.10.5): its own
+    .repokit.json, never the current directory's. description: --description,
+    else the record's (a placeholder counts as none); project_name: the
+    record's; topics: --topics, else the record's; archetype and extras: the
+    record's; homepage: --homepage, else "" (the PyPI default is decided at
+    creation). A key the record lacks is empty, never the cwd's value."""
+    from .config import read_project_record, real_description
+    from .layers import parse_languages as _split
+    record = read_project_record(repo_root)
+    topics = _split(args.topics) if getattr(args, "topics", None) else list(record.get("topics") or [])
+    return {
+        "description": real_description(getattr(args, "description", None) or record.get("description")),
+        "project_name": record.get("project_name") or "",
+        "topics": topics,
+        "archetype": record.get("archetype"),
+        "extras": list(record.get("extras") or []),
+        "homepage": getattr(args, "homepage", None) or "",
+    }
+
+
+def _edit_existing_repository(repo_root: str, config: Dict[str, Any], url: str,
+                              description: Optional[str], homepage: Optional[str]) -> Optional[str]:
+    """`gh repo edit` the description and/or homepage of a repository already
+    on GitHub (publish's update path, only when named). None, or what failed."""
+    from .github_create import _run, gh_ready, github_repo_of
+    if not description and not homepage:
+        # e.g. --description "A new project repository": the placeholder is never sent
+        return "nothing updated: the description named is the placeholder"
+    repo = github_repo_of(url)
+    if not repo:
+        return f"not a GitHub repository: {url}"
+    gh, _login, problem = gh_ready(repo_root, config, organization=repo.split("/")[0])
+    if problem:
+        return f"description/homepage not updated: {problem}"
+    cmd = gh + ["repo", "edit", repo]
+    if description:   # never "" (a placeholder emptied by real_description): that would clear GitHub's
+        cmd += ["--description", description]
+    if homepage:
+        cmd += ["--homepage", homepage]
+    rc, out = _run(cmd, repo_root)
+    return None if rc == 0 else f"description/homepage not updated: {out}"
+
+
+def _apply_project_metadata(config: Dict[str, Any], meta: Dict[str, Any]) -> None:
+    """Put the published project's metadata into the config the creation
+    reads, replacing whatever the current directory's config supplied."""
+    config["description"] = meta["description"]
+    config["homepage"] = meta["homepage"]
+    config["topics"] = meta["topics"]
+    config["archetype"] = meta["archetype"]
+    config["extras"] = meta["extras"]
+    if meta["project_name"]:
+        config["project_name"] = meta["project_name"]
+    else:
+        config.pop("project_name", None)
 
 
 def _publish_setup(args, config: Dict[str, Any], repo_root: str, service: str,
@@ -1647,13 +1717,14 @@ def _publish_setup(args, config: Dict[str, Any], repo_root: str, service: str,
     """The GitHub setup for a --publish-to run: the hooks to hand
     setup_remote_repository, or what is wrong. Steps come from --github-setup,
     else the config's `github_setup`; --no-github-setup empties them. The
-    project's own .repokit.json supplies its name, extras, archetype and topics."""
+    project's metadata is already in the config: publish and adopt apply the
+    published project's own record (_apply_project_metadata), create's config
+    is the project's own."""
     if service != "github":
         if getattr(args, "github_setup", None):
             return {}, "--github-setup works with --publish-to github only"
         return {}, None
     from . import github_setup
-    from .config import read_project_record
     from .github_create import publish_hooks
     try:
         steps = github_setup.setup_names(config.get("github_setup"))
@@ -1661,14 +1732,7 @@ def _publish_setup(args, config: Dict[str, Any], repo_root: str, service: str,
         return {}, str(e)
     if not steps:
         return {}, None
-    facts = read_project_record(repo_root)
-    setup_config = dict(config)
-    for key in ("project_name", "extras", "archetype"):
-        if facts.get(key):
-            setup_config[key] = facts[key]
-    if not setup_config.get("topics") and facts.get("topics"):
-        setup_config["topics"] = facts["topics"]
-    after_create, after_push = publish_hooks(repo_root, setup_config, steps, report)
+    after_create, after_push = publish_hooks(repo_root, dict(config), steps, report)
     return {"after_create": after_create, "after_push": after_push}, None
 
 
@@ -1729,6 +1793,8 @@ def args_to_config(args: argparse.Namespace) -> Dict[str, Any]:
     if getattr(args, "github_setup", None):
         from .layers import parse_languages as _split_steps
         cli_config["github_setup"] = _split_steps(args.github_setup)
+    if getattr(args, "homepage", None):
+        cli_config["homepage"] = args.homepage
     if getattr(args, "no_github_setup", False):
         cli_config["github_setup"] = []
     if getattr(args, "topics", None):
@@ -2847,6 +2913,12 @@ def main() -> int:
                 if hasattr(args, 'token') and args.token and not token_cmd:
                     token_cmd = f"echo {args.token}"
 
+                # The adopted project's own description, topics and homepage (0.10.5)
+                meta = _project_metadata(args, dir_path)
+                _apply_project_metadata(adopt_config, meta)
+                if repo_manager.config is not adopt_config:
+                    _apply_project_metadata(repo_manager.config, meta)
+
                 publish_success = _publish_with_setup(
                     args, adopt_config, dir_path, publish_to, remote_integration,
                     remote_name=getattr(args, 'remote_name', None) or adopt_config.get('remote_name', 'origin'),
@@ -3021,8 +3093,12 @@ def main() -> int:
                 logger.error(f"Repository not found at {repo_path}")
                 return 1
 
-            # Update configuration with the correct path and name
-            repo_name = args.repo_name if args.repo_name else os.path.basename(repo_path)
+            # What the published project says about itself (0.10.5): its own
+            # .repokit.json, never the current directory's -- description,
+            # name, topics, archetype; --repo-name and the flags win.
+            meta = _project_metadata(args, repo_path)
+            _apply_project_metadata(config, meta)
+            repo_name = args.repo_name or meta["project_name"] or os.path.basename(repo_path)
             config["name"] = repo_name
 
             # Initialize RepoManager with the repository path
@@ -3065,6 +3141,14 @@ def main() -> int:
             if not publish_success:
                 logger.error(f"Failed to publish repository to {args.publish_to}")
                 return 1
+
+            # Already on GitHub: its description and homepage change only when named.
+            if remote_integration.updated_existing_url and (getattr(args, "description", None)
+                                                           or getattr(args, "homepage", None)):
+                problem = _edit_existing_repository(repo_path, config, remote_integration.updated_existing_url,
+                                                    (meta["description"] or None) if args.description else None,
+                                                    meta["homepage"] or None)
+                print(f"GitHub: {problem}" if problem else "GitHub: description/homepage updated")
 
             logger.info(f"Successfully published repository to {args.publish_to}")
             return 0

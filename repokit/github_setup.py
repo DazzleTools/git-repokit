@@ -120,6 +120,22 @@ ISSUES = [  # title, labels, template
 TEMPLATES = Path(__file__).resolve().parent / "templates" / "github" / "issues"
 PUBLISHES_TO_PYPI = ("python/pypi",)
 
+
+def default_homepage(archetype: Optional[str], name: Optional[str]) -> str:
+    """The repository's homepage when none was named: the PyPI page for a
+    preset that publishes there, else none (0.10.5; measured: no house
+    repository uses a Pages /stats homepage, the Python ones use PyPI)."""
+    return f"https://pypi.org/project/{name}/" if archetype in PUBLISHES_TO_PYPI and name else ""
+
+
+def repository_about(config: dict, name: str) -> Tuple[str, str]:
+    """(description, homepage) a new repository is created with: never the
+    placeholder description; the named homepage, else default_homepage. One
+    rule for the gh route and the REST route (0.10.5)."""
+    from .config import real_description
+    return (real_description(config.get("description")),
+            config.get("homepage") or default_homepage(config.get("archetype"), name))
+
 Runner = Callable[[List[str]], Tuple[int, str]]
 
 

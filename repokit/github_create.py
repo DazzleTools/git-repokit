@@ -156,9 +156,11 @@ def create_on_github(repo_root: str, name: str, config: dict, private_branch: Op
     create = gh + ["repo", "create", f"{owner}/{name}",
                    "--public" if public else "--private",
                    "--source", repo_root, "--remote", "origin"]
-    description = config.get("description")
+    description, homepage = github_setup.repository_about(config, name)
     if description:
         create += ["--description", description]
+    if homepage:
+        create += ["--homepage", homepage]
     rc, out = _run(create, repo_root)
     if rc != 0:
         return f"gh repo create failed: {out}"

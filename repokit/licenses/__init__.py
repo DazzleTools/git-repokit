@@ -11,8 +11,9 @@ catalogue named -- there is no silent default (djdarcy, 2026-10-22: "perhaps
 just making it a requirement that the person provides it is best").
 
 The "or-later" variants are not files: the license text is identical and only
-the project's notice says "or later", so they render from the base text with a
-notice line. Design: 2026-10-22__22-06-57__dev-workflow-process__0-9-x-parity-
+the project's notice says "or later". Since 0.10.5 their LICENSE is the base
+text verbatim (a notice in front made GitHub's detection read NOASSERTION); the
+notice is the README's License section and the SPDX `-or-later` id. Design: 2026-10-22__22-06-57__dev-workflow-process__0-9-x-parity-
 with-the-old-route.md (U1, U2); the survey behind the catalogue's size:
 tests/one-offs/thinking/p4-measure-licenses/results.md.
 """
@@ -27,11 +28,11 @@ RECORD = DIR / "LICENSES.md"
 HOLDER = "__RK_HOLDER__"
 YEAR = "__RK_YEAR__"
 
-# id -> (base id, SPDX id, the notice line's wording)
-VARIANTS: Dict[str, Tuple[str, str, str]] = {
-    "gpl-3.0-or-later": ("gpl-3.0", "GPL-3.0-or-later", "GNU General Public License, version 3 or (at your option) any later version"),
-    "lgpl-3.0-or-later": ("lgpl-3.0", "LGPL-3.0-or-later", "GNU Lesser General Public License, version 3 or (at your option) any later version"),
-    "agpl-3.0-or-later": ("agpl-3.0", "AGPL-3.0-or-later", "GNU Affero General Public License, version 3 or (at your option) any later version"),
+# id -> (base id, SPDX id)
+VARIANTS: Dict[str, Tuple[str, str]] = {
+    "gpl-3.0-or-later": ("gpl-3.0", "GPL-3.0-or-later"),
+    "lgpl-3.0-or-later": ("lgpl-3.0", "LGPL-3.0-or-later"),
+    "agpl-3.0-or-later": ("agpl-3.0", "AGPL-3.0-or-later"),
 }
 
 
@@ -96,11 +97,12 @@ def render(spec: str, holder: str, year: Optional[int] = None,
     lid = normalise(spec)
     year = year or datetime.date.today().year
     if lid in VARIANTS:
-        base, spdx, wording = VARIANTS[lid]
-        notice = (f"Copyright (c) {year} {holder}\n\n"
-                  f"This program is free software: you may redistribute it and/or modify it under the terms of the "
-                  f"{wording} (SPDX-License-Identifier: {spdx}). The license text follows.\n\n")
-        return notice + body(base)
+        # The license text verbatim, nothing before it: GitHub's license
+        # detection reads a prefixed file as NOASSERTION (measured on a
+        # published gpl-3.0-or-later project, 2026-11-18). The "or later"
+        # and the copyright line live in the README's License section and
+        # the pyproject `license` field instead.
+        return body(VARIANTS[lid][0])
     return (body(lid).replace(HOLDER, holder).replace(YEAR, str(year))
             .replace(PROJECT, project or "This software")
             .replace(EMAIL, email or "(contact the copyright holder)"))

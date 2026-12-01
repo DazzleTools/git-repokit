@@ -5,6 +5,19 @@ All notable changes to RepoKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.5] - 2026-12-01
+
+### Fixed
+- **`publish` describes the repository with the project's own description** - it used the description of the folder it was run in, so a project published from its parent got "A new project repository" on GitHub
+  - `publish` and `adopt` read the published project's `.repokit.json`: description, name, topics, preset
+  - the placeholder description is never sent, and new projects no longer record it
+  - the repository is named from the record's `project_name` when `--repo-name` is not given
+- **GitHub recognizes the "-or-later" licenses** - `gpl-3.0-or-later`, `lgpl-3.0-or-later` and `agpl-3.0-or-later` now write the license text alone; a notice in front of it made GitHub's detection report no license. The "or later" is in the README's License section and pyproject's `license`
+
+### Added
+- **`--homepage`** on `create`, `adopt` and `publish`; by default a `python/pypi` project gets its PyPI page, others none
+- **`publish --description`**; on a repository already on GitHub, `--description` and `--homepage` change its About
+
 ## [0.10.4] - 2026-11-18
 
 ### Added

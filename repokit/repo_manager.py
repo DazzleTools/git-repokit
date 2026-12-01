@@ -2829,8 +2829,9 @@ exit 0
             # read back by a later publish's GitHub setup (the topics step)
             repokit_config["topics"] = list(self.config["topics"])
         
-        # Add additional config if available
-        if self.config.get("description"):
+        # Add additional config if available; never the placeholder (0.10.5)
+        from .config import real_description
+        if real_description(self.config.get("description")):
             repokit_config["description"] = self.config["description"]
         
         # The config's user, else the git identity the LICENSE and the
